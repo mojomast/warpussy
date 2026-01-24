@@ -25,6 +25,118 @@ var (
 	queryMutex   sync.Mutex
 )
 
+// runInteractiveSetup guides users through first-time configuration
+func runInteractiveSetup(cfg *config.Config, client *agent.Client) bool {
+	fmt.Println("╔══════════════════════════════════════════════════════════════╗")
+	fmt.Println("║                   🎯 First-Time Setup Wizard                 ║")
+	fmt.Println("╚══════════════════════════════════════════════════════════════╝")
+	fmt.Println("")
+
+	fmt.Println("Warpussy needs a firmware.ai API key to provide AI assistance.")
+	fmt.Println("Get your API key at: https://app.firmware.ai")
+	fmt.Println("")
+
+	reader := bufio.NewReader(os.Stdin)
+
+	// Step 1: Get API Key
+	for {
+		fmt.Print("🔑 Enter your firmware.ai API key (or 'skip' to continue): ")
+		apiKey, err := reader.ReadString('\n')
+		if err != nil {
+			fmt.Printf("❌ Error reading input: %v\n", err)
+			return false
+		}
+
+		apiKey = strings.TrimSpace(apiKey)
+
+		if strings.ToLower(apiKey) == "skip" {
+			fmt.Println("⏭️  Skipping API key setup. You can configure it later with :settings")
+			return true
+		}
+
+		if apiKey == "" {
+			fmt.Println("❌ API key cannot be empty. Please enter a valid key or type 'skip'")
+			continue
+		}
+
+		// Validate API key format (basic check)
+		if len(apiKey) < 20 {
+			fmt.Println("⚠️  API key seems too short. Please double-check your key.")
+			fmt.Print("Continue anyway? (y/N): ")
+			response, _ := reader.ReadString('\n')
+			if strings.ToLower(strings.TrimSpace(response)) != "y" {
+				continue
+			}
+		}
+
+		cfg.FirmwareAPIKey = apiKey
+		fmt.Println("✅ API key set!")
+		break
+	}
+
+	fmt.Println("")
+
+	// Step 2: Choose AI Model
+	fmt.Println("🤖 Choose your AI model:")
+	for i, m := range config.AvailableModels {
+		marker := "  "
+		if i == 0 {
+			marker = "→ "
+		}
+		fmt.Printf("%s[%d] %s - %s\n", marker, i+1, m.Name, m.Description)
+	}
+
+	fmt.Println("")
+	for {
+		fmt.Print("🎯 Select model (1-8, default=1): ")
+		choice, err := reader.ReadString('\n')
+		if err != nil {
+			fmt.Printf("❌ Error reading input: %v\n", err)
+			return false
+		}
+
+		choice = strings.TrimSpace(choice)
+		if choice == "" {
+			choice = "1" // Default
+		}
+
+		var modelIdx int
+		if _, err := fmt.Sscanf(choice, "%d", &modelIdx); err == nil {
+			if modelIdx >= 1 && modelIdx <= len(config.AvailableModels) {
+				cfg.FirmwareModel = config.AvailableModels[modelIdx-1].ID
+				fmt.Printf("✅ Selected: %s\n", config.AvailableModels[modelIdx-1].Name)
+				break
+			}
+		}
+
+		fmt.Println("❌ Invalid choice. Please enter a number between 1 and 8.")
+	}
+
+	fmt.Println("")
+
+	// Step 3: Save Configuration
+	fmt.Println("💾 Saving configuration...")
+	if err := cfg.Save(); err != nil {
+		fmt.Printf("❌ Error saving configuration: %v\n", err)
+		fmt.Print("Continue anyway? (y/N): ")
+		response, _ := reader.ReadString('\n')
+		if strings.ToLower(strings.TrimSpace(response)) != "y" {
+			return false
+		}
+	} else {
+		fmt.Println("✅ Configuration saved!")
+	}
+
+	// Update client with new config
+	client.UpdateConfig(cfg)
+
+	fmt.Println("")
+	fmt.Println("🎉 Setup complete! You can now use AI features with #<question>")
+	fmt.Println("")
+
+	return true
+}
+
 func main() {
 	cfg, err := config.Load()
 	if err != nil {
@@ -38,8 +150,15 @@ func main() {
 	fmt.Println("")
 
 	if !cfg.IsConfigured() {
-		fmt.Println("⚠️  Warning: API key not configured. Use :settings to add your firmware.ai API key.")
+		fmt.Println("🚀 Welcome to Warpussy! Let's get you set up...")
 		fmt.Println("")
+		if !runInteractiveSetup(cfg, agentClient) {
+			fmt.Println("❌ Setup cancelled. You can configure later by typing :settings")
+			fmt.Println("")
+		} else {
+			fmt.Println("✅ Setup complete! You're ready to use Warpussy.")
+			fmt.Println("")
+		}
 	}
 
 	p, err := ptypkg.NewPTY()

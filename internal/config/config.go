@@ -77,8 +77,9 @@ func DefaultConfig() *Config {
 }
 
 const (
-	keyringService = "warpussy-ai"
-	keyringUser    = "firmware_api_key"
+	keyringService       = "warpussy-ai"
+	keyringUser          = "firmware_api_key"
+	legacyKeyringService = "warp-ai"
 )
 
 // configPath returns the path to the config file
@@ -119,9 +120,21 @@ func retrieveAPIKeyFromKeyring() string {
 	return apiKey
 }
 
+// migrateLegacyKeyring attempts to migrate API key from old keyring service
+func migrateLegacyKeyring() {
+	if legacyKey, err := keyring.Get(legacyKeyringService, keyringUser); err == nil && legacyKey != "" {
+		// Found legacy key, migrate to new service
+		_ = keyring.Set(keyringService, keyringUser, legacyKey)
+		_ = keyring.Delete(legacyKeyringService, keyringUser) // Clean up old entry
+	}
+}
+
 // Load loads configuration from disk and retrieves API key from keyring
 func Load() (*Config, error) {
 	cfg := DefaultConfig()
+
+	// Attempt migration from old keyring service
+	migrateLegacyKeyring()
 
 	path, err := configPath()
 	if err != nil {
