@@ -21,6 +21,9 @@ import (
 
 const (
 	FirmwareAPIBaseURL = "https://app.firmware.ai/api/v1"
+	RequestyAPIBaseURL = "https://api.requesty.ai/v1"
+	ZAIAPIBaseURL      = "https://api.zai.ai/v1"
+	OpenAIAPIBaseURL   = "https://api.openai.com/v1"
 )
 
 // Dangerous path patterns that should never be read by AI
@@ -42,7 +45,7 @@ var DangerousPaths = []string{
 	"/.config/",
 }
 
-// Client is the firmware.ai API client
+// Client is the AI API client supporting multiple providers
 type Client struct {
 	config     *config.Config
 	httpClient *http.Client
@@ -138,7 +141,7 @@ type ErrorResponse struct {
 	} `json:"error"`
 }
 
-// NewClient creates a new firmware.ai client
+// NewClient creates a new AI API client
 func NewClient(cfg *config.Config) *Client {
 	return &Client{
 		config: cfg,
@@ -146,6 +149,58 @@ func NewClient(cfg *config.Config) *Client {
 			Timeout: 30 * time.Second,
 		},
 	}
+}
+
+// getAPIBaseURL returns the base URL for the current provider
+func (c *Client) getAPIBaseURL() string {
+	switch c.config.CurrentProvider {
+	case "firmware":
+		return FirmwareAPIBaseURL
+	case "requesty":
+		return RequestyAPIBaseURL
+	case "zai":
+		return ZAIAPIBaseURL
+	case "openai", "custom":
+		if c.config.CustomProviderURL != "" {
+			return c.config.CustomProviderURL
+		}
+		return OpenAIAPIBaseURL
+	default:
+		return FirmwareAPIBaseURL
+	}
+}
+
+// getAPIKey returns the API key for the current provider
+func (c *Client) getAPIKey() string {
+	return c.config.GetCurrentAPIKey()
+}
+
+// buildRequest builds an HTTP request for the current provider
+func (c *Client) buildRequest(ctx context.Context, req ChatRequest) (*http.Request, error) {
+	baseURL := c.getAPIBaseURL()
+	apiKey := c.getAPIKey()
+
+	jsonData, err := json.Marshal(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal request: %w", err)
+	}
+
+	httpReq, err := http.NewRequestWithContext(ctx, "POST", baseURL+"/chat/completions", bytes.NewBuffer(jsonData))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+
+	httpReq.Header.Set("Content-Type", "application/json")
+
+	// Set authorization header based on provider
+	if c.config.CurrentProvider == "custom" && c.config.CustomProviderURL != "" {
+		// Custom provider might use different auth scheme
+		httpReq.Header.Set("Authorization", "Bearer "+apiKey)
+	} else {
+		httpReq.Header.Set("Authorization", "Bearer "+apiKey)
+	}
+
+	return httpReq, nil
 }
 
 // UpdateConfig updates the client configuration
@@ -1186,18 +1241,10 @@ func (c *Client) sendRequestWithContext(ctx context.Context, req ChatRequest) (*
 
 // attemptRequest makes a single API request attempt
 func (c *Client) attemptRequest(ctx context.Context, req ChatRequest) (*ChatResponse, error) {
-	jsonData, err := json.Marshal(req)
+	httpReq, err := c.buildRequest(ctx, req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to marshal request: %w", err)
+		return nil, fmt.Errorf("failed to build request: %w", err)
 	}
-
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", FirmwareAPIBaseURL+"/chat/completions", bytes.NewBuffer(jsonData))
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Authorization", "Bearer "+c.config.FirmwareAPIKey)
 
 	resp, err := c.httpClient.Do(httpReq)
 	if err != nil {
