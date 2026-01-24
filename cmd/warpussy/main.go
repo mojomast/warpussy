@@ -32,15 +32,58 @@ func runInteractiveSetup(cfg *config.Config, client *agent.Client) bool {
 	fmt.Println("╚══════════════════════════════════════════════════════════════╝")
 	fmt.Println("")
 
-	fmt.Println("Warpussy needs a firmware.ai API key to provide AI assistance.")
-	fmt.Println("Get your API key at: https://app.firmware.ai")
+	fmt.Println("🌐 Choose your AI provider:")
+	fmt.Println("  [1] Firmware.ai - Multi-model AI (Claude, GPT, Gemini)")
+	fmt.Println("  [2] Requesty.ai - Fast and affordable GPT-4 & Claude")
+	fmt.Println("  [3] ZAI Coding - Specialized coding assistance")
+	fmt.Println("  [4] OpenAI Compatible - Direct OpenAI API access")
+	fmt.Println("  [5] Custom Provider - Your own OpenAI-compatible endpoint")
 	fmt.Println("")
 
 	reader := bufio.NewReader(os.Stdin)
 
-	// Step 1: Get API Key
+	// Step 1: Choose provider first
 	for {
-		fmt.Print("🔑 Enter your firmware.ai API key (or 'skip' to continue): ")
+		fmt.Print("🎯 Select provider (1-5, default=1): ")
+		choice, err := reader.ReadString('\n')
+		if err != nil {
+			fmt.Printf("❌ Error reading input: %v\n", err)
+			return false
+		}
+
+		choice = strings.TrimSpace(choice)
+		if choice == "" {
+			choice = "1" // Default to Firmware.ai
+		}
+
+		var providerIdx int
+		if _, err := fmt.Sscanf(choice, "%d", &providerIdx); err == nil {
+			if providerIdx >= 1 && providerIdx <= 5 {
+				providers := []string{"firmware", "requesty", "zai", "openai", "custom"}
+				cfg.SetCurrentProvider(providers[providerIdx-1])
+				providerNames := []string{"Firmware.ai", "Requesty.ai", "ZAI Coding", "OpenAI Compatible", "Custom Provider"}
+				fmt.Printf("✅ Selected: %s\n", providerNames[providerIdx-1])
+				break
+			}
+		}
+
+		fmt.Println("❌ Invalid choice. Please enter a number between 1 and 5.")
+	}
+
+	fmt.Println("")
+
+	// Step 2: Get API Key for selected provider
+	providerName := "Firmware.ai"
+	if cfg.CurrentProvider == "requesty" {
+		providerName = "Requesty.ai"
+	} else if cfg.CurrentProvider == "zai" {
+		providerName = "ZAI Coding"
+	} else if cfg.CurrentProvider == "openai" || cfg.CurrentProvider == "custom" {
+		providerName = "OpenAI Compatible"
+	}
+
+	for {
+		fmt.Printf("🔑 Enter your %s API key (or 'skip' to continue): ", providerName)
 		apiKey, err := reader.ReadString('\n')
 		if err != nil {
 			fmt.Printf("❌ Error reading input: %v\n", err)
@@ -60,7 +103,7 @@ func runInteractiveSetup(cfg *config.Config, client *agent.Client) bool {
 		}
 
 		// Validate API key format (basic check)
-		if len(apiKey) < 20 {
+		if len(apiKey) < 10 {
 			fmt.Println("⚠️  API key seems too short. Please double-check your key.")
 			fmt.Print("Continue anyway? (y/N): ")
 			response, _ := reader.ReadString('\n')
@@ -69,52 +112,79 @@ func runInteractiveSetup(cfg *config.Config, client *agent.Client) bool {
 			}
 		}
 
-		cfg.FirmwareAPIKey = apiKey
+		// Store in appropriate field
+		switch cfg.CurrentProvider {
+		case "firmware":
+			cfg.FirmwareAPIKey = apiKey
+		case "requesty":
+			cfg.RequestyAPIKey = apiKey
+		case "zai":
+			cfg.ZAIAPIKey = apiKey
+		case "openai", "custom":
+			cfg.OpenAIAPIKey = apiKey
+		}
+
 		fmt.Println("✅ API key set!")
 		break
 	}
 
 	fmt.Println("")
 
-	// Step 2: Choose AI Model
-	fmt.Println("🤖 Choose your AI model:")
-	for i, m := range config.AvailableModels {
-		marker := "  "
-		if i == 0 {
-			marker = "→ "
-		}
-		fmt.Printf("%s[%d] %s - %s\n", marker, i+1, m.Name, m.Description)
-	}
-
-	fmt.Println("")
-	for {
-		fmt.Print("🎯 Select model (1-8, default=1): ")
-		choice, err := reader.ReadString('\n')
-		if err != nil {
-			fmt.Printf("❌ Error reading input: %v\n", err)
-			return false
-		}
-
-		choice = strings.TrimSpace(choice)
-		if choice == "" {
-			choice = "1" // Default
-		}
-
-		var modelIdx int
-		if _, err := fmt.Sscanf(choice, "%d", &modelIdx); err == nil {
-			if modelIdx >= 1 && modelIdx <= len(config.AvailableModels) {
-				cfg.FirmwareModel = config.AvailableModels[modelIdx-1].ID
-				fmt.Printf("✅ Selected: %s\n", config.AvailableModels[modelIdx-1].Name)
-				break
+	// Step 3: Choose AI Model (if available for provider)
+	providerModels := config.GetAvailableModelsForProvider(cfg.CurrentProvider)
+	if len(providerModels) > 0 {
+		fmt.Printf("🤖 Choose your %s model:\n", providerName)
+		for i, m := range providerModels {
+			marker := "  "
+			if i == 0 {
+				marker = "→ "
 			}
+			fmt.Printf("%s[%d] %s - %s\n", marker, i+1, m.Name, m.Description)
 		}
 
-		fmt.Println("❌ Invalid choice. Please enter a number between 1 and 8.")
+		fmt.Println("")
+		for {
+			fmt.Printf("🎯 Select model (1-%d, default=1): ", len(providerModels))
+			choice, err := reader.ReadString('\n')
+			if err != nil {
+				fmt.Printf("❌ Error reading input: %v\n", err)
+				return false
+			}
+
+			choice = strings.TrimSpace(choice)
+			if choice == "" {
+				choice = "1" // Default
+			}
+
+			var modelIdx int
+			if _, err := fmt.Sscanf(choice, "%d", &modelIdx); err == nil {
+				if modelIdx >= 1 && modelIdx <= len(providerModels) {
+					selectedModel := providerModels[modelIdx-1]
+					// Store in appropriate field
+					switch cfg.CurrentProvider {
+					case "firmware":
+						cfg.FirmwareModel = selectedModel.ID
+					case "requesty":
+						cfg.RequestyModel = selectedModel.ID
+					case "zai":
+						cfg.ZAIModel = selectedModel.ID
+					case "openai", "custom":
+						cfg.OpenAIModel = selectedModel.ID
+					}
+					fmt.Printf("✅ Selected: %s\n", selectedModel.Name)
+					break
+				}
+			}
+
+			fmt.Printf("❌ Invalid choice. Please enter a number between 1 and %d.\n", len(providerModels))
+		}
+	} else {
+		fmt.Printf("🤖 Using default model for %s\n", providerName)
 	}
 
 	fmt.Println("")
 
-	// Step 3: Save Configuration
+	// Step 4: Save Configuration
 	fmt.Println("💾 Saving configuration...")
 	if err := cfg.Save(); err != nil {
 		fmt.Printf("❌ Error saving configuration: %v\n", err)
