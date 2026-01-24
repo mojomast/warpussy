@@ -2,7 +2,31 @@
 
 **⚠️ Disclaimer: This is just a toy project I am building to learn about Go development.**
 
-A Go-based terminal emulator inspired by [Warp](https://www.warp.dev/), featuring integrated AI capabilities powered by [firmware.ai](https://app.firmware.ai).
+Warpussy is a modern AI-enhanced terminal emulator that brings the power of artificial intelligence directly to your command line experience. Built as a learning project in Go, it demonstrates advanced terminal handling, PTY management, and seamless AI integration.
+
+## 🚀 What Makes Warpussy Special?
+
+Unlike traditional terminals that simply execute commands, Warpussy acts as an intelligent shell wrapper that:
+
+- **Preserves Full Terminal Functionality**: Works seamlessly with vim, nano, ssh, htop, tmux, and all your favorite terminal applications
+- **Provides AI Assistance**: Ask questions in natural language using `#<query>` syntax
+- **Enables Tool Calling**: AI can search the web, run commands, read files, and find patterns
+- **Maintains Native Experience**: Uses your existing shell, aliases, and configurations
+- **Offers Real-time Streaming**: Watch AI responses appear character-by-character as they're generated
+
+Inspired by [Warp](https://www.warp.dev/) and powered by [firmware.ai](https://app.firmware.ai).
+
+## 📋 Repository Description
+
+**Warpussy** is an AI-enhanced terminal emulator built as a Go learning project. It demonstrates advanced concepts including:
+
+- **PTY (Pseudo-terminal) Management**: Direct shell integration without replacing it
+- **Real-time AI Chat**: Streaming responses with tool-calling capabilities  
+- **Secure Configuration**: API key storage using OS keyring
+- **Robust Error Handling**: Timeouts, cancellations, and graceful failures
+- **Modern UI Design**: Clean terminal interface with helpful feedback
+
+This project is **educational in nature** - created to learn Go development while exploring terminal emulation, AI integration, and modern CLI application design patterns.
 
 ## Overview
 
