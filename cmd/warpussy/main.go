@@ -2,18 +2,27 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/creack/pty"
 	"golang.org/x/term"
-	"warp-clone/internal/agent"
-	"warp-clone/internal/config"
-	ptypkg "warp-clone/internal/terminal"
+	"warpussy/internal/agent"
+	"warpussy/internal/config"
+	ptypkg "warpussy/internal/terminal"
+)
+
+// Global query context for cancellation
+var (
+	queryContext context.Context
+	queryCancel  context.CancelFunc
+	queryMutex   sync.Mutex
 )
 
 func main() {
@@ -23,7 +32,7 @@ func main() {
 	}
 	agentClient := agent.NewClient(cfg)
 
-	fmt.Println("Warp Clone - AI-Enhanced Shell")
+	fmt.Println("Warpussy - AI-Enhanced Shell")
 	fmt.Println("Type #<question> to ask AI")
 	fmt.Println("Type :settings or :config to configure")
 	fmt.Println("")
@@ -121,6 +130,30 @@ func main() {
 				continue
 			}
 
+			// Check for history commands
+			if line == ":history" || line == ":h" {
+				fmt.Print("\r\n")
+				handleHistory(cfg, oldState)
+				continue
+			}
+
+			// Check for history search
+			if strings.HasPrefix(line, ":search ") {
+				pattern := strings.TrimSpace(strings.TrimPrefix(line, ":search "))
+				fmt.Print("\r\n")
+				handleHistorySearch(cfg, pattern, oldState)
+				continue
+			}
+
+			// Check for clear history command
+			if line == ":clear" {
+				fmt.Print("\r\n")
+				cfg.ClearHistory()
+				cfg.Save()
+				fmt.Println("\033[32m✓ History cleared.\033[0m")
+				continue
+			}
+
 			// Pass through to PTY
 			p.Write([]byte{b})
 		} else if b == 127 || b == 8 {
@@ -130,8 +163,18 @@ func main() {
 			}
 			p.Write([]byte{b})
 		} else if b == 3 {
-			// Ctrl+C - pass through
-			p.Write([]byte{b})
+			// Ctrl+C - cancel query if active, otherwise pass through
+			queryMutex.Lock()
+			if queryCancel != nil {
+				queryCancel()
+				queryCancel = nil
+				queryContext = nil
+				queryMutex.Unlock()
+				fmt.Print("\n\033[33m⚡ Cancelling query...\033[0m\n")
+			} else {
+				queryMutex.Unlock()
+				p.Write([]byte{b})
+			}
 			lineBuf = nil
 		} else if b == 15 {
 			// Ctrl+O - open settings
@@ -167,38 +210,73 @@ func handleAIQuery(query string, cfg *config.Config, client *agent.Client, p *pt
 	defer term.MakeRaw(int(os.Stdin.Fd()))
 
 	cwd, _ := os.Getwd()
-	context := fmt.Sprintf("Current directory: %s\nShell: %s\nOS: %s", cwd, os.Getenv("SHELL"), os.Getenv("OSTYPE"))
+	contextInfo := fmt.Sprintf("Current directory: %s\nShell: %s\nOS: %s", cwd, os.Getenv("SHELL"), os.Getenv("OSTYPE"))
 
 	fmt.Println("\033[35m🤖 Thinking...\033[0m")
 
 	messages := []agent.Message{
 		{Role: "system", Content: cfg.AgentSystemPrompt},
-		{Role: "user", Content: "Context:\n" + context + "\n\nUser question: " + query},
+		{Role: "user", Content: "Context:\n" + contextInfo + "\n\nUser question: " + query},
 	}
 
-	// Use ChatWithTools for tool calling support
+	// Use streaming chat for better UX
 	statusCallback := func(status string) {
 		fmt.Printf("\033[33m%s\033[0m\n", status)
 	}
 
-	resp, err := client.ChatWithTools(messages, statusCallback)
-	if err != nil {
-		fmt.Printf("\033[31mError: %s\033[0m\n", err.Error())
-		// Provide helpful guidance for common errors
-		if strings.Contains(err.Error(), "API key") || strings.Contains(err.Error(), "401") {
-			fmt.Println("\033[33mTip: Make sure your API key is correct. Use :settings to update it.\033[0m")
-		} else if strings.Contains(err.Error(), "timeout") || strings.Contains(err.Error(), "connection") {
-			fmt.Println("\033[33mTip: Check your network connection and try again.\033[0m")
+	fmt.Println("\033[35m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\033[0m")
+
+	// Create cancellable context for this query
+	queryMutex.Lock()
+	queryContext, queryCancel = context.WithCancel(context.Background())
+	queryMutex.Unlock()
+	defer func() {
+		queryMutex.Lock()
+		if queryCancel != nil {
+			queryCancel()
+			queryCancel = nil
 		}
+		queryContext = nil
+		queryMutex.Unlock()
+	}()
+
+	// Stream the response character by character
+	var contentBuilder strings.Builder
+	contentCallback := func(chunk string) {
+		select {
+		case <-queryContext.Done():
+			return
+		default:
+			fmt.Print(chunk)
+			contentBuilder.WriteString(chunk)
+		}
+	}
+
+	resp, err := client.ChatWithToolsStreamingCancelable(messages, statusCallback, contentCallback, queryContext)
+	if err != nil {
+		if err == context.Canceled {
+			fmt.Printf("\n\033[33mQuery cancelled by user.\033[0m\n")
+		} else {
+			fmt.Printf("\033[31mError: %s\033[0m\n", err.Error())
+			// Provide helpful guidance for common errors
+			if strings.Contains(err.Error(), "API key") || strings.Contains(err.Error(), "401") {
+				fmt.Println("\033[33mTip: Make sure your API key is correct. Use :settings to update it.\033[0m")
+			} else if strings.Contains(err.Error(), "timeout") || strings.Contains(err.Error(), "connection") {
+				fmt.Println("\033[33mTip: Check your network connection and try again.\033[0m")
+			}
+		}
+		fmt.Println("\033[35m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\033[0m")
 		return
 	}
 
-	content := resp.GetContent()
+	content := contentBuilder.String()
+	fmt.Println("\033[35m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\033[0m")
 
-	// Display AI response with purple accent
-	fmt.Println("\033[35m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\033[0m")
-	fmt.Println(content)
-	fmt.Println("\033[35m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\033[0m")
+	// Display usage info if available
+	if resp != nil && resp.Usage.TotalTokens > 0 {
+		fmt.Printf("\033[90mTokens used: %d (prompt: %d, completion: %d)\033[0m\n",
+			resp.Usage.TotalTokens, resp.Usage.PromptTokens, resp.Usage.CompletionTokens)
+	}
 
 	// Extract and display suggested commands
 	commands := extractCommands(content)
@@ -209,6 +287,10 @@ func handleAIQuery(query string, cfg *config.Config, client *agent.Client, p *pt
 		}
 	}
 	fmt.Println()
+
+	// Add query to history
+	cfg.AddToHistory(query)
+	cfg.Save() // Save history
 }
 
 func handleSettings(cfg *config.Config, client *agent.Client, oldState *term.State) {
@@ -283,6 +365,58 @@ func handleSettings(cfg *config.Config, client *agent.Client, oldState *term.Sta
 	}
 
 	client.UpdateConfig(cfg)
+	fmt.Println()
+}
+
+func handleHistory(cfg *config.Config, oldState *term.State) {
+	term.Restore(int(os.Stdin.Fd()), oldState)
+	defer term.MakeRaw(int(os.Stdin.Fd()))
+
+	fmt.Println("\033[35m╔════════════════════════════════════════╗\033[0m")
+	fmt.Println("\033[35m║           📚 Query History              ║\033[0m")
+	fmt.Println("\033[35m╚════════════════════════════════════════╝\033[0m")
+	fmt.Println()
+
+	history := cfg.GetHistory()
+	if len(history) == 0 {
+		fmt.Println("\033[90mNo query history yet.\033[0m")
+	} else {
+		fmt.Println("\033[36mRecent queries:\033[0m")
+		for i, query := range history {
+			if i >= 20 { // Show only last 20
+				fmt.Printf("\033[90m... and %d more queries\033[0m\n", len(history)-i)
+				break
+			}
+			fmt.Printf("  \033[33m%d.\033[0m %s\n", i+1, query)
+		}
+	}
+
+	fmt.Println()
+	fmt.Println("\033[36mCommands:\033[0m")
+	fmt.Println("  \033[32m:search <pattern>\033[0m - Search history")
+	fmt.Println("  \033[32m:clear\033[0m - Clear history")
+	fmt.Println()
+}
+
+func handleHistorySearch(cfg *config.Config, pattern string, oldState *term.State) {
+	term.Restore(int(os.Stdin.Fd()), oldState)
+	defer term.MakeRaw(int(os.Stdin.Fd()))
+
+	fmt.Println("\033[35m╔════════════════════════════════════════╗\033[0m")
+	fmt.Printf("\033[35m║  🔍 Search Results for: %-15s ║\033[0m\n", pattern)
+	fmt.Println("\033[35m╚════════════════════════════════════════╝\033[0m")
+	fmt.Println()
+
+	results := cfg.SearchHistory(pattern)
+	if len(results) == 0 {
+		fmt.Printf("\033[90mNo queries found matching '\033[33m%s\033[90m'.\033[0m\n", pattern)
+	} else {
+		fmt.Printf("\033[36mFound %d matching queries:\033[0m\n", len(results))
+		for i, query := range results {
+			fmt.Printf("  \033[33m%d.\033[0m %s\n", i+1, query)
+		}
+	}
+
 	fmt.Println()
 }
 

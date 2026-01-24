@@ -1,4 +1,4 @@
-# Handoff Document - Warp Clone AI-Enhanced Terminal
+# Handoff Document - Warpussy AI-Enhanced Terminal
 
 ## Current Status: FUNCTIONAL (Ready for Testing and Further Development)
 
@@ -173,9 +173,9 @@ This is a **Go-based terminal emulator** inspired by Warp terminal, with integra
 ### Files and Structure
 
 ```
-warp-clone/
+warpussy/
 ├── cmd/
-│   └── warp/
+│   └── warpussy/
 │       └── main.go          # Shell wrapper with PTY
 ├── internal/
 │   ├── agent/

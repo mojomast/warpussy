@@ -1,4 +1,4 @@
-# Improvements and Reliability Roadmap for Warp Clone AI-Enhanced Terminal
+# Improvements and Reliability Roadmap for Warpussy AI-Enhanced Terminal
 
 **Author**: OpenCode AI Assistant  
 **Date**: January 24, 2026  

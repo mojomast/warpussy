@@ -1,10 +1,12 @@
-# Warp Clone - AI-Enhanced Terminal
+# Warpussy - AI-Enhanced Terminal
+
+**⚠️ Disclaimer: This is just a toy project I am building to learn about Go development.**
 
 A Go-based terminal emulator inspired by [Warp](https://www.warp.dev/), featuring integrated AI capabilities powered by [firmware.ai](https://app.firmware.ai).
 
 ## Overview
 
-Unlike a traditional TUI that takes over the screen, Warp Clone is a **shell wrapper** that passes through all input/output to your real shell, enabling:
+Unlike a traditional TUI that takes over the screen, Warpussy is a **shell wrapper** that passes through all input/output to your real shell, enabling:
 
 - Full terminal functionality (nano, vim, ssh, htop, tmux, etc.)
 - Copy/paste using your terminal's standard shortcuts
@@ -44,31 +46,31 @@ Unlike a traditional TUI that takes over the screen, Warp Clone is a **shell wra
 
 ```bash
 # Clone the repository
-git clone https://github.com/yourusername/warp-clone.git
-cd warp-clone
+git clone https://github.com/mojomast/warpussy.git
+cd warpussy
 
 # Download dependencies
 go mod tidy
 
 # Build the application
-go build -o warp ./cmd/warp
+go build -o warpussy ./cmd/warpussy
 
 # Run it
-./warp
+./warpussy
 ```
 
 ### Install Globally
 
 ```bash
-go install ./cmd/warp
+go install ./cmd/warpussy
 ```
 
 ## Usage
 
-### Starting Warp Clone
+### Starting Warpussy
 
 ```bash
-./warp
+./warpussy
 ```
 
 ### AI Queries
@@ -92,6 +94,14 @@ Type `#` followed by your question and press Enter:
 #find all test files in this project
 ```
 
+#### Enhanced Features
+
+- **Streaming Responses**: AI responses appear character-by-character as they're generated
+- **Query History**: All AI queries are automatically saved and searchable
+- **Request Cancellation**: Press `Ctrl+C` during a query to cancel it
+- **Progress Feedback**: See real-time status of tool execution with emoji indicators
+- **Enhanced Error Handling**: Better error messages with helpful tips
+
 ### Configuration
 
 Type `:settings` or `:config` to open the settings menu, where you can:
@@ -107,13 +117,16 @@ You can also press `Ctrl+O` to open settings.
 |-----|--------|
 | `#<query>` + Enter | Ask AI question |
 | `:settings` / `:config` | Open settings |
+| `:history` / `:h` | Show query history |
+| `:search <pattern>` | Search query history |
+| `:clear` | Clear query history |
 | `Ctrl+O` | Open settings |
-| `Ctrl+C` | Cancel/interrupt |
+| `Ctrl+C` | Cancel AI query / interrupt shell |
 | All other keys | Passed through to shell |
 
 ## Configuration File
 
-Settings are stored in `~/.warp_config.json`:
+Settings are stored in `~/.warpussy_config.json`:
 
 ```json
 {
@@ -144,9 +157,9 @@ Settings are stored in `~/.warp_config.json`:
 ## Project Structure
 
 ```
-warp-clone/
+warpussy/
 ├── cmd/
-│   └── warp/
+│   └── warpussy/
 │       └── main.go           # Shell wrapper entry point
 ├── internal/
 │   ├── agent/

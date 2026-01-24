@@ -1,4 +1,4 @@
-module warp-clone
+module warpussy
 
 go 1.24.0
 
@@ -9,6 +9,9 @@ require (
 	github.com/charmbracelet/bubbletea v0.25.0
 	github.com/charmbracelet/lipgloss v0.9.1
 	github.com/creack/pty v1.1.21
+	github.com/zalando/go-keyring v0.2.6
+	golang.org/x/net v0.49.0
+	golang.org/x/term v0.39.0
 )
 
 require (
@@ -26,10 +29,7 @@ require (
 	github.com/muesli/reflow v0.3.0 // indirect
 	github.com/muesli/termenv v0.15.2 // indirect
 	github.com/rivo/uniseg v0.2.0 // indirect
-	github.com/zalando/go-keyring v0.2.6 // indirect
-	golang.org/x/net v0.49.0 // indirect
 	golang.org/x/sync v0.19.0 // indirect
 	golang.org/x/sys v0.40.0 // indirect
-	golang.org/x/term v0.39.0 // indirect
 	golang.org/x/text v0.33.0 // indirect
 )

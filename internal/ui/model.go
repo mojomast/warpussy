@@ -11,10 +11,10 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"warp-clone/internal/agent"
-	"warp-clone/internal/ai"
-	"warp-clone/internal/config"
-	"warp-clone/internal/history"
+	"warpussy/internal/agent"
+	"warpussy/internal/ai"
+	"warpussy/internal/config"
+	"warpussy/internal/history"
 )
 
 // Mode represents the current UI mode
@@ -792,7 +792,7 @@ func (m *Model) renderHeader() string {
 	title := lipgloss.NewStyle().
 		Foreground(PrimaryColor).
 		Bold(true).
-		Render("⚡ Warp Clone")
+		Render("⚡ Warpussy")
 
 	return HeaderStyle.Width(m.width).Render(title)
 }
@@ -884,7 +884,7 @@ func (m *Model) renderStatusBar() string {
 }
 
 func (m *Model) renderHelp() string {
-	title := TitleStyle.Render("⚡ Warp Clone - Help")
+	title := TitleStyle.Render("⚡ Warpussy - Help")
 
 	bindings := []struct {
 		key  string

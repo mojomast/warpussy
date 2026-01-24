@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/zalando/go-keyring"
 )
@@ -19,6 +20,10 @@ type Config struct {
 	AgentSystemPrompt string  `json:"agent_system_prompt"`
 	AgentMaxTokens    int     `json:"agent_max_tokens"`
 	AgentTemperature  float64 `json:"agent_temperature"`
+
+	// Query history
+	QueryHistory   []string `json:"query_history"`
+	MaxHistorySize int      `json:"max_history_size"`
 }
 
 // Available models from firmware.ai
@@ -66,11 +71,13 @@ func DefaultConfig() *Config {
 		AgentSystemPrompt: defaultSystemPrompt,
 		AgentMaxTokens:    4096,
 		AgentTemperature:  0.7,
+		QueryHistory:      []string{},
+		MaxHistorySize:    50,
 	}
 }
 
 const (
-	keyringService = "warp-ai"
+	keyringService = "warpussy-ai"
 	keyringUser    = "firmware_api_key"
 )
 
@@ -80,7 +87,7 @@ func configPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, ".warp_config.json"), nil
+	return filepath.Join(home, ".warpussy_config.json"), nil
 }
 
 // storeAPIKeyInKeyring stores the API key in the OS keyring
@@ -181,4 +188,51 @@ func (c *Config) GetModelName() string {
 		}
 	}
 	return c.FirmwareModel
+}
+
+// AddToHistory adds a query to the history
+func (c *Config) AddToHistory(query string) {
+	if query == "" {
+		return
+	}
+
+	// Remove any existing occurrence
+	for i, existing := range c.QueryHistory {
+		if existing == query {
+			c.QueryHistory = append(c.QueryHistory[:i], c.QueryHistory[i+1:]...)
+			break
+		}
+	}
+
+	// Add to beginning
+	c.QueryHistory = append([]string{query}, c.QueryHistory...)
+
+	// Limit size
+	if len(c.QueryHistory) > c.MaxHistorySize {
+		c.QueryHistory = c.QueryHistory[:c.MaxHistorySize]
+	}
+}
+
+// GetHistory returns the query history
+func (c *Config) GetHistory() []string {
+	// Return a copy to prevent modification of the original
+	history := make([]string, len(c.QueryHistory))
+	copy(history, c.QueryHistory)
+	return history
+}
+
+// SearchHistory searches the query history for a pattern
+func (c *Config) SearchHistory(pattern string) []string {
+	var results []string
+	for _, query := range c.QueryHistory {
+		if strings.Contains(strings.ToLower(query), strings.ToLower(pattern)) {
+			results = append(results, query)
+		}
+	}
+	return results
+}
+
+// ClearHistory clears the query history
+func (c *Config) ClearHistory() {
+	c.QueryHistory = []string{}
 }
