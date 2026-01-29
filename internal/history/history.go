@@ -100,7 +100,8 @@ func (h *History) Save() error {
 
 	writer := bufio.NewWriter(file)
 	for _, entry := range h.entries {
-		writer.WriteString(entry.Command + "\n")
+		writer.WriteString(entry.Command)
+		writer.WriteByte('\n')
 	}
 
 	return writer.Flush()
