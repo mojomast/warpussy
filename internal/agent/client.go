@@ -1057,6 +1057,9 @@ func (c *Client) sendStreamingRequestWithContext(ctx context.Context, req ChatRe
 	var fullContent strings.Builder
 	scanner := bufio.NewScanner(resp.Body)
 
+	prefix := []byte("data: ")
+	done := []byte("[DONE]")
+
 	for scanner.Scan() {
 		select {
 		case <-ctx.Done():
@@ -1065,15 +1068,15 @@ func (c *Client) sendStreamingRequestWithContext(ctx context.Context, req ChatRe
 			// Continue processing
 		}
 
-		line := scanner.Text()
-		if strings.HasPrefix(line, "data: ") {
-			data := strings.TrimPrefix(line, "data: ")
-			if data == "[DONE]" {
+		line := scanner.Bytes()
+		if bytes.HasPrefix(line, prefix) {
+			data := bytes.TrimPrefix(line, prefix)
+			if bytes.Equal(data, done) {
 				break
 			}
 
 			var chunk StreamChunk
-			if err := json.Unmarshal([]byte(data), &chunk); err != nil {
+			if err := json.Unmarshal(data, &chunk); err != nil {
 				continue // Skip malformed chunks
 			}
 
