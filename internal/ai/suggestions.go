@@ -105,8 +105,9 @@ func (se *SuggestionEngine) GetSuggestions(input string, maxResults int) []Sugge
 	var suggestions []Suggestion
 
 	// Check for common command matches
+	lowerInput := strings.ToLower(input)
 	for cmd, desc := range se.commonCmds {
-		if strings.HasPrefix(cmd, strings.ToLower(input)) {
+		if strings.HasPrefix(cmd, lowerInput) {
 			suggestions = append(suggestions, Suggestion{
 				Command:     cmd,
 				Description: desc,
