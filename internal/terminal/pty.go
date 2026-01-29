@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -48,7 +49,7 @@ func NewPTYWithShell(shell string) (*PTY, error) {
 	// Filter out conflicting TERM values and set our own
 	filteredEnv := make([]string, 0, len(env)+3)
 	for _, e := range env {
-		if !startsWith(e, "TERM=") {
+		if !strings.HasPrefix(e, "TERM=") {
 			filteredEnv = append(filteredEnv, e)
 		}
 	}
@@ -97,11 +98,6 @@ func findSubstr(s, substr string) bool {
 		}
 	}
 	return false
-}
-
-// startsWith checks if s starts with prefix
-func startsWith(s, prefix string) bool {
-	return len(s) >= len(prefix) && s[:len(prefix)] == prefix
 }
 
 // Read reads from the PTY with thread-safe closed check
