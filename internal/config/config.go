@@ -410,8 +410,9 @@ func (c *Config) GetHistory() []string {
 // SearchHistory searches the query history for a pattern
 func (c *Config) SearchHistory(pattern string) []string {
 	var results []string
+	lowerPattern := strings.ToLower(pattern)
 	for _, query := range c.QueryHistory {
-		if strings.Contains(strings.ToLower(query), strings.ToLower(pattern)) {
+		if strings.Contains(strings.ToLower(query), lowerPattern) {
 			results = append(results, query)
 		}
 	}
