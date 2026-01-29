@@ -440,12 +440,7 @@ func webSearch(query string) (string, error) {
 
 	for attempt := 0; attempt < 2; attempt++ {
 		if attempt > 0 {
-			select {
-			case <-time.After(time.Second):
-				// Wait before retry
-			default:
-				// Continue immediately for second attempt
-			}
+			time.Sleep(time.Second)
 		}
 
 		result, err := attemptWebSearch(query)
@@ -470,7 +465,7 @@ func webSearch(query string) (string, error) {
 }
 
 // attemptWebSearch attempts a single web search
-func attemptWebSearch(query string) (string, error) {
+var attemptWebSearch = func(query string) (string, error) {
 	// Use DuckDuckGo HTML search (no API key needed)
 	searchURL := fmt.Sprintf("https://html.duckduckgo.com/html/?q=%s", url.QueryEscape(query))
 

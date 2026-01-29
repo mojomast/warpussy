@@ -239,3 +239,32 @@ func TestTruncationFeedback(t *testing.T) {
 		t.Error("Result should include truncation message making it longer than MaxToolOutput")
 	}
 }
+
+func TestWebSearchRetry(t *testing.T) {
+	// Mock attemptWebSearch to always fail
+	originalAttemptWebSearch := attemptWebSearch
+	defer func() { attemptWebSearch = originalAttemptWebSearch }()
+
+	callCount := 0
+	attemptWebSearch = func(query string) (string, error) {
+		callCount++
+		return "", fmt.Errorf("mock error")
+	}
+
+	start := time.Now()
+	// This should retry once
+	_, err := webSearch("retry test")
+	elapsed := time.Since(start)
+
+	if err == nil {
+		t.Error("Expected error from mock")
+	}
+
+	if callCount != 2 {
+		t.Errorf("Expected 2 calls (1 initial + 1 retry), got %d", callCount)
+	}
+
+	if elapsed < 500*time.Millisecond {
+		t.Errorf("Retry did not wait enough. Elapsed: %v", elapsed)
+	}
+}
