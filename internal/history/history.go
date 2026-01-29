@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Entry represents a history entry
@@ -185,12 +187,82 @@ func (h *History) Search(query string) []Entry {
 	var results []Entry
 
 	for _, entry := range h.entries {
-		if strings.Contains(strings.ToLower(entry.Command), query) {
+		if containsFold(entry.Command, query) {
 			results = append(results, entry)
 		}
 	}
 
 	return results
+}
+
+// containsFold checks if substr is in s, ignoring case.
+// substr must be already lowercased.
+func containsFold(s, substr string) bool {
+	if substr == "" {
+		return true
+	}
+
+	pr, pSize := utf8.DecodeRuneInString(substr)
+	restSubstr := substr[pSize:]
+
+	for i, r := range s {
+		rLower := r
+		if r < utf8.RuneSelf {
+			if 'A' <= r && r <= 'Z' {
+				rLower = rune(byte(r) + 'a' - 'A')
+			}
+		} else {
+			rLower = unicode.ToLower(r)
+		}
+
+		if rLower == pr {
+			lenR := 1
+			if r >= utf8.RuneSelf {
+				lenR = utf8.RuneLen(r)
+			}
+
+			if hasPrefixFold(s[i+lenR:], restSubstr) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// hasPrefixFold checks if s starts with prefix (case insensitive).
+// prefix is assumed to be lowercased.
+func hasPrefixFold(s, prefix string) bool {
+	si := 0
+	for _, pr := range prefix {
+		if si >= len(s) {
+			return false
+		}
+
+		sr, size := utf8.DecodeRuneInString(s[si:])
+		if sr == utf8.RuneError {
+			// consume 1 byte if invalid utf8
+			// strings.ToLower replaces invalid utf8 with \uFFFD.
+			// pr (from lowercased prefix) might be \uFFFD.
+			// unicode.ToLower(\uFFFD) is \uFFFD.
+			// So this should work.
+		}
+
+		// Lowercase sr
+		if sr < utf8.RuneSelf {
+			if 'A' <= sr && sr <= 'Z' {
+				sr += 'a' - 'A'
+			}
+		} else {
+			sr = unicode.ToLower(sr)
+		}
+
+		if sr != pr {
+			return false
+		}
+
+		si += size
+	}
+	return true
 }
 
 // SearchPrefix searches for commands starting with the prefix
